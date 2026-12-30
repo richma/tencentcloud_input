@@ -1,0 +1,168 @@
+{
+  "name": "Multi-Cloud Monitor Overview (Tencent / Aliyun / AWS)",
+  "tags": "cloud-monitor categraf tencent aliyun aws",
+  "configs": {
+    "version": "3.0.0",
+    "var": [
+      {
+        "name": "product",
+        "type": "query",
+        "definition": "label_values(cloud_monitor_scrape_success, product)",
+        "allOption": true,
+        "multi": false,
+        "defaultValue": ""
+      },
+      {
+        "name": "cloud",
+        "type": "query",
+        "definition": "label_values(cloud_monitor_scrape_success{product=~\"$product\"}, cloud)",
+        "allOption": true,
+        "multi": true,
+        "defaultValue": ""
+      },
+      {
+        "name": "account",
+        "type": "query",
+        "definition": "label_values(cloud_monitor_scrape_success{product=~\"$product\", cloud=~\"$cloud\"}, account)",
+        "allOption": true,
+        "multi": true,
+        "defaultValue": ""
+      },
+      {
+        "name": "region",
+        "type": "query",
+        "definition": "label_values(cloud_monitor_scrape_instances{product=~\"$product\", cloud=~\"$cloud\", account=~\"$account\"}, region)",
+        "allOption": true,
+        "multi": true,
+        "defaultValue": ""
+      }
+    ],
+    "panels": [
+      {
+        "id": "p-collector-health",
+        "name": "采集器健康状态 (cloud_monitor_scrape_success)",
+        "type": "stat",
+        "layout": { "x": 0, "y": 0, "w": 6, "h": 4 },
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "cloud_monitor_scrape_success{product=~\"$product\", cloud=~\"$cloud\", account=~\"$account\"}"
+          }
+        ]
+      },
+      {
+        "id": "p-collector-duration",
+        "name": "单轮采集耗时 (s)",
+        "type": "timeseries",
+        "layout": { "x": 6, "y": 0, "w": 9, "h": 4 },
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "cloud_monitor_scrape_duration_seconds{product=~\"$product\", cloud=~\"$cloud\", account=~\"$account\"}",
+            "legend": "{{cloud}}/{{account}}"
+          }
+        ]
+      },
+      {
+        "id": "p-api-requests",
+        "name": "云监控 API 请求次数",
+        "type": "timeseries",
+        "layout": { "x": 15, "y": 0, "w": 9, "h": 4 },
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "sum by (cloud, service, callee, status) (cloud_monitor_api_request_count{product=~\"$product\", cloud=~\"$cloud\", account=~\"$account\"})",
+            "legend": "{{cloud}}/{{service}} {{callee}} ({{status}})"
+          }
+        ]
+      },
+      {
+        "id": "p-tencent-cdb",
+        "name": "腾讯云 CDB 磁盘/CPU/内存利用率 (%)",
+        "type": "timeseries",
+        "layout": { "x": 0, "y": 4, "w": 12, "h": 7 },
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "cloud_tencent_cdb_disk_usage_rate{product=~\"$product\", account=~\"$account\", region=~\"$region\"}",
+            "legend": "Disk {{instance_name}}"
+          },
+          {
+            "refId": "B",
+            "expr": "cloud_tencent_cdb_cpu_usage{product=~\"$product\", account=~\"$account\", region=~\"$region\"}",
+            "legend": "CPU {{instance_name}}"
+          },
+          {
+            "refId": "C",
+            "expr": "cloud_tencent_cdb_memory_use_rate{product=~\"$product\", account=~\"$account\", region=~\"$region\"}",
+            "legend": "Mem {{instance_name}}"
+          }
+        ]
+      },
+      {
+        "id": "p-tencent-cvm-redis",
+        "name": "腾讯云 CVM 出口带宽 & Redis 内存水位 (%)",
+        "type": "timeseries",
+        "layout": { "x": 12, "y": 4, "w": 12, "h": 7 },
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "cloud_tencent_cvm_wan_out_bandwidth_ratio{product=~\"$product\", account=~\"$account\", region=~\"$region\"}",
+            "legend": "CVM WanOut% {{instance_name}}"
+          },
+          {
+            "refId": "B",
+            "expr": "cloud_tencent_redis_mem_max_util{product=~\"$product\", account=~\"$account\", region=~\"$region\"}",
+            "legend": "Redis MemMax% {{instance_name}}"
+          }
+        ]
+      },
+      {
+        "id": "p-aliyun-core",
+        "name": "阿里云 RDS / Redis / ECS 核心水位 (%)",
+        "type": "timeseries",
+        "layout": { "x": 0, "y": 11, "w": 12, "h": 7 },
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "cloud_aliyun_rds_disk_usage{product=~\"$product\", account=~\"$account\", region=~\"$region\"}",
+            "legend": "RDS Disk% {{instance_name}}"
+          },
+          {
+            "refId": "B",
+            "expr": "cloud_aliyun_rds_cpu_usage{product=~\"$product\", account=~\"$account\", region=~\"$region\"}",
+            "legend": "RDS CPU% {{instance_name}}"
+          },
+          {
+            "refId": "C",
+            "expr": "cloud_aliyun_redis_memory_usage{product=~\"$product\", account=~\"$account\", region=~\"$region\"}",
+            "legend": "Redis Mem% {{instance_name}}"
+          }
+        ]
+      },
+      {
+        "id": "p-aws-core",
+        "name": "AWS RDS / ElastiCache / ELB 核心指标",
+        "type": "timeseries",
+        "layout": { "x": 12, "y": 11, "w": 12, "h": 7 },
+        "targets": [
+          {
+            "refId": "A",
+            "expr": "cloud_aws_rds_cpu_usage{product=~\"$product\", account=~\"$account\", region=~\"$region\"}",
+            "legend": "RDS CPU% {{instance_name}}"
+          },
+          {
+            "refId": "B",
+            "expr": "cloud_aws_elasticache_memory_usage_percent{product=~\"$product\", account=~\"$account\", region=~\"$region\"}",
+            "legend": "ElastiCache Mem% {{instance_name}}"
+          },
+          {
+            "refId": "C",
+            "expr": "cloud_aws_elb_elb_5xx_count{product=~\"$product\", account=~\"$account\", region=~\"$region\"}",
+            "legend": "ELB 5xx {{instance_name}}"
+          }
+        ]
+      }
+    ]
+  }
+}

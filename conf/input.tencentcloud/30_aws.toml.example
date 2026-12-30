@@ -1,0 +1,113 @@
+# AWS 多服务采集配置模板（复制为 30_aws.toml 即可启用；多账号可拆分为 31_aws_<project>.toml）
+# 注意：本文件仅包含 [[instances]] 块，全局 interval 在 00_global.toml 中统一定义
+
+[[instances]]
+cloud = "aws"
+account = "aws-prod"
+
+## 若采集器部署在 AWS EC2 且已绑定只读 IAM Role，可开启 use_instance_role = true（支持 IMDSv2）
+## 若跨云采集（非 AWS 主机），保持 false 并通过环境变量提供只读 IAM 凭证
+use_instance_role = false
+# role_name = ""
+
+access_key_id = "${AWS_ACCESS_KEY_ID}"
+secret_access_key = "${AWS_SECRET_ACCESS_KEY}"
+
+regions = ["us-east-1", "ap-northeast-1"]
+
+labels = { product = "my-product" }
+
+## 跨海访问 AWS CloudWatch 时建议适当放宽单次请求与整轮超时
+period = "60s"
+query_window = "5m"
+ratelimit = 25
+concurrency = 5
+batch_size = 500
+max_retries = 3
+timeout = "15s"
+gather_timeout = "55s"
+discovery_cache_ttl = "15m"
+fallback_single = true
+enrich_extra_labels = false
+use_cloud_timestamp = false
+
+[[instances.services]]
+service = "ec2"
+metrics = [
+  "CPUUtilization",
+  "StatusCheckFailed",
+  "StatusCheckFailed_Instance",
+  "StatusCheckFailed_System",
+  "InstanceEBSIOPSExceededCheck",
+  "InstanceEBSThroughputExceededCheck",
+]
+
+[[instances.services]]
+service = "rds"
+metrics = [
+  "CPUUtilization",
+  "FreeableMemory",
+  "FreeStorageSpace",
+  "DatabaseConnections",
+  "ReadLatency",
+  "WriteLatency",
+  "ReplicaLag",
+]
+
+[[instances.services]]
+service = "elasticache"
+metrics = [
+  "EngineCPUUtilization",
+  "DatabaseMemoryUsagePercentage",
+  "CurrConnections",
+  "Evictions",
+  "ReplicationLag",
+]
+
+[[instances.services]]
+service = "msk"
+metrics = [
+  "KafkaDataLogsDiskUsed",
+  "CpuUser",
+  "OfflinePartitionsCount",
+  "UnderReplicatedPartitions",
+]
+
+[[instances.services]]
+service = "elb"
+metrics = [
+  "ActiveConnectionCount",
+  "HTTPCode_ELB_5XX_Count",
+  "HTTPCode_Target_5XX_Count",
+  "TargetResponseTime",
+  "HealthyHostCount",
+  "UnHealthyHostCount",
+]
+
+[[instances.services]]
+service = "cloudfront" # 全局服务自动固定 us-east-1，默认 period=300s、query_window=15m
+metrics = [
+  "Requests",
+  "4xxErrorRate",
+  "5xxErrorRate",
+]
+
+[[instances.services]]
+service = "lambda"
+metrics = [
+  "Invocations",
+  "Errors",
+  "Throttles",
+  "Duration",
+  "ConcurrentExecutions",
+]
+
+[[instances.services]]
+service = "globalaccelerator" # 全局服务自动固定 us-west-2
+metrics = [
+  "ActiveFlowCount",
+  "ProcessedBytesIn",
+  "ProcessedBytesOut",
+  "HealthyEndpointCount",
+  "UnhealthyEndpointCount",
+]

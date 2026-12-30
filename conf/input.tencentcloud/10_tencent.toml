@@ -1,0 +1,121 @@
+# 腾讯云多服务采集配置（可直接启用；多账号可复制为 11_tencent_<project>.toml 独立维护）
+# 注意：本文件仅包含 [[instances]] 块，全局 interval 在 00_global.toml 中统一定义
+
+[[instances]]
+cloud = "tencent"
+account = "tc-prod"
+
+## 方式一（云主机首选）：绑定只读 CAM 角色，零明文密钥落盘
+use_instance_role = false
+# role_name = "" # 留空自动探测当前云主机绑定的 CAM 角色名
+
+## 方式二：通过环境变量注入只读子账号凭证
+secret_id = "${TC_SECRET_ID}"
+secret_key = "${TC_SECRET_KEY}"
+
+## 采集地域列表
+regions = ["ap-guangzhou", "ap-shanghai"]
+
+## 云主机运行在腾讯云侧时建议开启 VPC 内网域名（*.internal.tencentcloudapi.com）
+use_internal_endpoint = true
+
+## 业务标识标签（附加到所有指标，便于夜莺 V9 按业务线分组绘图与告警）
+labels = { product = "my-product" }
+
+## 采集窗口、并发与限流控制（腾讯云 GetMonitorData 默认单地域 20 QPS）
+period = "60s"
+query_window = "5m"
+ratelimit = 15
+concurrency = 5
+batch_size = 50
+max_retries = 3
+timeout = "10s"
+gather_timeout = "50s"
+discovery_cache_ttl = "15m"
+fallback_single = true
+enrich_extra_labels = false
+use_cloud_timestamp = false
+
+[[instances.services]]
+service = "cvm"
+metrics = [
+  "BaseCpuUsage",   # cloud_tencent_cvm_base_cpu_usage
+  "WanIntraffic",   # cloud_tencent_cvm_wan_in_traffic
+  "WanOuttraffic",  # cloud_tencent_cvm_wan_out_traffic
+  "Outratio",       # cloud_tencent_cvm_wan_out_bandwidth_ratio
+]
+
+[[instances.services]]
+service = "cdb"
+metrics = [
+  "CpuUseRate",                # cloud_tencent_cdb_cpu_usage
+  "MemoryUseRate",             # cloud_tencent_cdb_memory_use_rate
+  "VolumeRate",                # cloud_tencent_cdb_disk_usage_rate
+  "ConnectionUseRate",         # cloud_tencent_cdb_connection_use_rate
+  "IopsUseRate",               # cloud_tencent_cdb_iops_use_rate
+  "ReadLatency",               # cloud_tencent_cdb_read_latency
+  "WriteLatency",              # cloud_tencent_cdb_write_latency
+  "SlowQueries",               # cloud_tencent_cdb_slow_queries
+  "InnodbRowLockCurrentWaits", # cloud_tencent_cdb_innodb_row_lock_current_waits
+  "SecondsBehindMaster",       # cloud_tencent_cdb_seconds_behind_master
+  "SlaveIoRunning",            # cloud_tencent_cdb_slave_io_running
+  "SlaveSqlRunning",           # cloud_tencent_cdb_slave_sql_running
+  "Uptime",                    # cloud_tencent_cdb_uptime
+]
+
+[[instances.services]]
+service = "redis"
+metrics = [
+  "CpuMaxUtil",       # cloud_tencent_redis_cpu_max_util
+  "MemMaxUtil",       # cloud_tencent_redis_mem_max_util
+  "ConnectionsUtil",  # cloud_tencent_redis_connections_util
+  "Evicted",          # cloud_tencent_redis_evicted
+  "CmdErr",           # cloud_tencent_redis_cmd_err
+  "CmdSlow",          # cloud_tencent_redis_cmd_slow
+  "LatencyMax",       # cloud_tencent_redis_latency_max
+  "LatencyP99",       # cloud_tencent_redis_latency_p99
+  "InBandwidthUtil",  # cloud_tencent_redis_in_bandwidth_util
+  "OutBandwidthUtil", # cloud_tencent_redis_out_bandwidth_util
+  "InFlowLimit",      # cloud_tencent_redis_in_flow_limit
+  "OutFlowLimit",     # cloud_tencent_redis_out_flow_limit
+]
+
+[[instances.services]]
+service = "ckafka"
+metrics = [
+  "InstanceProduceBandwidthPercentage",
+  "InstanceConsumeBandwidthPercentage",
+  "InstanceDiskUsage",
+  "InstanceMsgHeap",
+  "InstanceConnectPercentage",
+  "InstanceLoad",
+  "InstancePartitionPercentage",
+  "InstanceConsumeGroupPercentage",
+  "InstanceProduceThrottle",
+  "InstanceConsumeThrottle",
+]
+
+[[instances.services]]
+service = "clb"
+metrics = [
+  "ConcurConnVipRatio",
+  "NewConnVipRatio",
+  "IntrafficVipRatio",
+  "OuttrafficVipRatio",
+  "QpsVipRatio",
+  "DropQps",
+  "DropTotalConns",
+  "Clienttlsnegotiationerror",
+  "RspAvg",
+  "RspTimeout",
+  "UnhealthRsCount",
+  "ClbHttp5xx",
+  "Http5xx",
+]
+
+# 如需仅采集指定实例，可在任意 [[instances.services]] 下填写 targets（留空则自动发现全部）：
+# [[instances.services.targets]]
+# region = "ap-guangzhou"
+# instance_id = "ins-00000001"
+# instance_name = "app-web-01"
+# dimensions = { InstanceId = "ins-00000001" }

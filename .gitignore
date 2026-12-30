@@ -1,0 +1,23 @@
+# Binaries and build outputs
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.txt
+bin/
+dist/
+
+# Local secrets and overrides (never commit real AK/SK)
+*.local.toml
+.env
+.env.*
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+*.swp
+*.bak
