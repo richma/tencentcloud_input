@@ -5,10 +5,12 @@
 cloud = "aws"
 account = "aws-prod"
 
-## 若采集器部署在 AWS EC2 且已绑定只读 IAM Role，可开启 use_instance_role = true（支持 IMDSv2）
-## 若跨云采集（非 AWS 主机），保持 false 并通过环境变量提供只读 IAM 凭证
-use_instance_role = false
-# role_name = ""
+## 凭证自适应模式：
+## - 运行在 AWS EC2 且绑定只读 IAM Role（IMDSv2）且未提供静态凭证时，自动切换零密钥角色认证
+## - 跨云部署时自动使用环境变量凭证；无凭证时优雅跳过，不阻断其他云厂商采集
+auth_mode = "auto"
+endpoint_mode = "auto"
+auto_skip_unconfigured = true
 
 access_key_id = "${AWS_ACCESS_KEY_ID}"
 secret_access_key = "${AWS_SECRET_ACCESS_KEY}"

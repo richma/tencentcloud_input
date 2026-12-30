@@ -13,6 +13,7 @@ import (
 	"flashcat.cloud/categraf/types"
 
 	"flashcat.cloud/categraf/inputs/tencentcloud/internal/collector"
+	"flashcat.cloud/categraf/inputs/tencentcloud/internal/envdetect"
 	"flashcat.cloud/categraf/inputs/tencentcloud/internal/provider"
 	"flashcat.cloud/categraf/inputs/tencentcloud/internal/provider/aliyun"
 	"flashcat.cloud/categraf/inputs/tencentcloud/internal/provider/aws"
@@ -71,6 +72,18 @@ type (
 		// Target regions (single "region" is supported as a convenience alias)
 		Regions []string `toml:"regions"`
 		Region  string   `toml:"region"`
+
+		// Auto-adaptation controls:
+		// AuthMode: "auto" (static creds if set, else host role when running on same cloud),
+		//           "role" (force instance metadata role), or "static" (default when unset).
+		AuthMode string `toml:"auth_mode"`
+		// EndpointMode: "auto" (internal endpoint when host cloud matches, public otherwise),
+		//               "internal", or "public" (default when unset).
+		EndpointMode string `toml:"endpoint_mode"`
+		// AutoSkipUnconfigured gracefully skips this cloud instance when neither credentials
+		// nor a matching host instance role are available, preventing startup failure in
+		// unified multi-cloud template deployments.
+		AutoSkipUnconfigured bool `toml:"auto_skip_unconfigured"`
 
 		Endpoint            string            `toml:"endpoint"`
 		UseInternalEndpoint bool              `toml:"use_internal_endpoint"`
@@ -213,6 +226,10 @@ func (ins *Instance) Init() error {
 	if err != nil {
 		return err
 	}
+	if prov == nil {
+		// Gracefully skipped via auto_skip_unconfigured=true.
+		return types.ErrInstancesEmpty
+	}
 
 	plans := make([]*collector.ServicePlan, 0, len(ins.Services))
 	for _, svc := range ins.Services {
@@ -315,6 +332,61 @@ func (ins *Instance) roleName() string {
 	return strings.TrimSpace(ins.CVMRoleName)
 }
 
+func (ins *Instance) resolveRuntimeModes(hasStaticCreds bool) (useRole bool, roleName string, useInternal bool, skip bool) {
+	authMode := strings.ToLower(strings.TrimSpace(ins.AuthMode))
+	endpointMode := strings.ToLower(strings.TrimSpace(ins.EndpointMode))
+
+	var host envdetect.HostInfo
+	needHostProbe := authMode == "auto" || endpointMode == "auto"
+	if needHostProbe {
+		host = envdetect.DetectCached(context.Background())
+	}
+
+	// 1. Resolve endpoint mode (internal vs public)
+	switch endpointMode {
+	case "internal":
+		useInternal = true
+	case "public":
+		useInternal = false
+	case "auto":
+		useInternal = (host.Cloud == ins.Cloud)
+	default:
+		useInternal = ins.UseInternalEndpoint
+	}
+
+	// 2. Resolve auth mode (static vs instance role)
+	roleName = ins.roleName()
+	switch authMode {
+	case "role":
+		useRole = true
+	case "static":
+		useRole = false
+	case "auto":
+		if hasStaticCreds {
+			useRole = false
+		} else if host.Cloud == ins.Cloud && host.HasRole {
+			useRole = true
+			if roleName == "" {
+				roleName = host.RoleName
+			}
+		}
+	default:
+		useRole = ins.useRole()
+	}
+
+	// 3. Auto-skip unconfigured clouds gracefully if opted in
+	if !useRole && !hasStaticCreds && ins.AutoSkipUnconfigured {
+		slog.Info("skipping unconfigured cloud instance (no credentials or matching host role)",
+			"cloud", ins.Cloud,
+			"account", ins.Account,
+			"detected_host_cloud", host.Cloud,
+		)
+		return false, "", useInternal, true
+	}
+
+	return useRole, roleName, useInternal, false
+}
+
 func (ins *Instance) buildProvider() (provider.Provider, error) {
 	endpoints := make(map[string]string, len(ins.CustomEndpoints)+1)
 	for k, v := range ins.CustomEndpoints {
@@ -338,17 +410,22 @@ func (ins *Instance) buildProvider() (provider.Provider, error) {
 			resolveSecret(ins.SecretKey, ins.SecretKeyEnv),
 			resolveSecret(ins.AccessKeySecret, ins.AccessKeySecretEnv),
 		)
-		if !ins.useRole() && (secretID == "" || secretKey == "") {
+		useRole, roleName, useInternal, skip := ins.resolveRuntimeModes(secretID != "" && secretKey != "")
+		if skip {
+			return nil, nil
+		}
+		if !useRole && (secretID == "" || secretKey == "") {
 			return nil, fmt.Errorf("tencentcloud: account %q requires secret_id and secret_key", ins.Account)
 		}
+		ins.UseInternalEndpoint = useInternal
 		return tencent.New(tencent.Config{
 			SecretID:            secretID,
 			SecretKey:           secretKey,
 			Token:               resolveSecret(ins.Token, ""),
-			UseCVMRole:          ins.useRole(),
-			CVMRoleName:         ins.roleName(),
+			UseCVMRole:          useRole,
+			CVMRoleName:         roleName,
 			DefaultRegion:       ins.Regions[0],
-			UseInternalEndpoint: ins.UseInternalEndpoint,
+			UseInternalEndpoint: useInternal,
 			CustomEndpoints:     endpoints,
 			Timeout:             time.Duration(ins.Timeout),
 			RateLimit:           rateLimit,
@@ -365,16 +442,21 @@ func (ins *Instance) buildProvider() (provider.Provider, error) {
 			resolveSecret(ins.AccessKeySecret, ins.AccessKeySecretEnv),
 			resolveSecret(ins.SecretKey, ins.SecretKeyEnv),
 		)
-		if !ins.useRole() && (ak == "" || sk == "") {
+		useRole, roleName, useInternal, skip := ins.resolveRuntimeModes(ak != "" && sk != "")
+		if skip {
+			return nil, nil
+		}
+		if !useRole && (ak == "" || sk == "") {
 			return nil, fmt.Errorf("tencentcloud: aliyun account %q requires access_key_id and access_key_secret", ins.Account)
 		}
+		ins.UseInternalEndpoint = useInternal
 		return aliyun.New(aliyun.Config{
 			AccessKeyID:         ak,
 			AccessKeySecret:     sk,
 			SecurityToken:       resolveSecret(ins.Token, ""),
-			UseInstanceRole:     ins.useRole(),
-			RoleName:            ins.roleName(),
-			UseInternalEndpoint: ins.UseInternalEndpoint,
+			UseInstanceRole:     useRole,
+			RoleName:            roleName,
+			UseInternalEndpoint: useInternal,
 			Endpoint:            ins.Endpoint,
 			CustomEndpoints:     endpoints,
 			Timeout:             time.Duration(ins.Timeout),
@@ -396,15 +478,19 @@ func (ins *Instance) buildProvider() (provider.Provider, error) {
 			resolveSecret(ins.AccessKeySecret, ins.AccessKeySecretEnv),
 			resolveSecret(ins.SecretKey, ins.SecretKeyEnv),
 		)
-		if !ins.useRole() && (ak == "" || sk == "") {
+		useRole, roleName, _, skip := ins.resolveRuntimeModes(ak != "" && sk != "")
+		if skip {
+			return nil, nil
+		}
+		if !useRole && (ak == "" || sk == "") {
 			return nil, fmt.Errorf("tencentcloud: aws account %q requires access_key_id and secret_access_key", ins.Account)
 		}
 		return aws.New(aws.Config{
 			AccessKeyID:       ak,
 			SecretAccessKey:   sk,
 			SessionToken:      resolveSecret(ins.Token, ""),
-			UseInstanceRole:   ins.useRole(),
-			RoleName:          ins.roleName(),
+			UseInstanceRole:   useRole,
+			RoleName:          roleName,
 			CustomEndpoints:   endpoints,
 			Timeout:           time.Duration(ins.Timeout),
 			RateLimit:         ins.RateLimit,

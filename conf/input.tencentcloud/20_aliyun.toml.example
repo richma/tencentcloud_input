@@ -5,19 +5,17 @@
 cloud = "aliyun"
 account = "ali-prod"
 
-## 若采集器部署在阿里云 ECS 且已绑定只读 RAM 角色，可开启 use_instance_role = true
-## 若跨云采集（非阿里云主机），保持 false 并通过环境变量提供只读子账号凭证
-use_instance_role = false
-# role_name = ""
+## 凭证与链路自适应模式：
+## - 运行在阿里云 ECS 上时，自动走内网 metrics-vpc.<region>.aliyuncs.com，并在绑定 RAM 角色且无静态 AK/SK 时自动走零密钥角色
+## - 跨云部署（例如运行在腾讯云/AWS 主机上）时，自动走公网 metrics.cn-hangzhou.aliyuncs.com 并使用环境变量凭证
+auth_mode = "auto"
+endpoint_mode = "auto"
+auto_skip_unconfigured = true
 
 access_key_id = "${ALI_ACCESS_KEY_ID}"
 access_key_secret = "${ALI_ACCESS_KEY_SECRET}"
 
 regions = ["cn-hangzhou"]
-
-## 非阿里云内网环境请保持 false（走公网 metrics.cn-hangzhou.aliyuncs.com）
-## 部署在阿里云 VPC 内时可改为 true（走 metrics-vpc.<region>.aliyuncs.com）
-use_internal_endpoint = false
 
 labels = { product = "my-product" }
 

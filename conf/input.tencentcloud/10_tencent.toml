@@ -5,19 +5,20 @@
 cloud = "tencent"
 account = "tc-prod"
 
-## 方式一（云主机首选）：绑定只读 CAM 角色，零明文密钥落盘
-use_instance_role = false
-# role_name = "" # 留空自动探测当前云主机绑定的 CAM 角色名
+## 凭证与链路自适应模式（支持在任意云主机上自动切换同云内网/角色与跨云公网）：
+## auth_mode:     "auto"（有环境变量 AK/SK 用静态凭证，否则同云且绑定 CAM 角色时自动走零密钥角色）| "static" | "role"
+## endpoint_mode: "auto"（运行在腾讯云内自动走 *.internal.tencentcloudapi.com，跨云自动走公网）| "internal" | "public"
+## auto_skip_unconfigured: 无凭证且无匹配宿主角色时静默跳过，不阻断其他云采集
+auth_mode = "auto"
+endpoint_mode = "auto"
+auto_skip_unconfigured = true
 
-## 方式二：通过环境变量注入只读子账号凭证
+## 静态环境变量凭证（若云主机已绑定只读 CAM 角色且未设置环境变量，auth_mode="auto" 会自动切换角色认证）
 secret_id = "${TC_SECRET_ID}"
 secret_key = "${TC_SECRET_KEY}"
 
 ## 采集地域列表
 regions = ["ap-guangzhou", "ap-shanghai"]
-
-## 云主机运行在腾讯云侧时建议开启 VPC 内网域名（*.internal.tencentcloudapi.com）
-use_internal_endpoint = true
 
 ## 业务标识标签（附加到所有指标，便于夜莺 V9 按业务线分组绘图与告警）
 labels = { product = "my-product" }

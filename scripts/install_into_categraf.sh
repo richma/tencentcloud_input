@@ -1,13 +1,41 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -lt 1 ]]; then
-  echo "Usage: $0 <path-to-categraf-repo>" >&2
+CATEGRAF_DIR=""
+AUTO_CONFIGURE=0
+AUTO_ARGS=()
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --auto-configure) AUTO_CONFIGURE=1; shift ;;
+    --dry-run|--env-file|--force-host|--enable|--disable)
+      if [[ "$1" == "--dry-run" ]]; then
+        AUTO_ARGS+=("$1"); shift
+      else
+        AUTO_ARGS+=("$1" "$2"); shift 2
+      fi
+      ;;
+    -h|--help)
+      echo "Usage: $0 <path-to-categraf-repo> [--auto-configure] [--env-file <file>] [--enable <csv>] [--disable <csv>] [--dry-run]"
+      exit 0
+      ;;
+    *)
+      if [[ -z "${CATEGRAF_DIR}" ]]; then
+        CATEGRAF_DIR="$1"; shift
+      else
+        echo "ERROR: unexpected argument: $1" >&2; exit 1
+      fi
+      ;;
+  esac
+done
+
+if [[ -z "${CATEGRAF_DIR}" ]]; then
+  echo "Usage: $0 <path-to-categraf-repo> [--auto-configure]" >&2
   exit 1
 fi
 
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CATEGRAF_DIR="$(cd "$1" && pwd)"
+CATEGRAF_DIR="$(cd "${CATEGRAF_DIR}" && pwd)"
 
 if [[ ! -f "${CATEGRAF_DIR}/go.mod" ]] || [[ ! -f "${CATEGRAF_DIR}/agent/metrics_agent.go" ]]; then
   echo "ERROR: ${CATEGRAF_DIR} does not look like a flashcatcloud/categraf repository." >&2
@@ -60,6 +88,11 @@ else
   fi
 fi
 
+if [[ "${AUTO_CONFIGURE}" -eq 1 ]]; then
+  echo "[4/4] Auto-detecting cloud host environment and enabling matching configs..."
+  bash "${SRC_DIR}/scripts/auto_configure.sh" --conf-dir "${TARGET_CONF_DIR}" "${AUTO_ARGS[@]}"
+fi
+
 cat <<EOF
 
 Done! Next steps inside ${CATEGRAF_DIR}:
@@ -67,9 +100,8 @@ Done! Next steps inside ${CATEGRAF_DIR}:
      cd "${CATEGRAF_DIR}" && go test -race -v ./inputs/tencentcloud/...
   2. Build Categraf binary (zero go.mod changes needed):
      cd "${CATEGRAF_DIR}" && go build -o categraf .
-  3. Enable additional clouds if needed:
-     cp "${TARGET_CONF_DIR}/20_aliyun.toml.example" "${TARGET_CONF_DIR}/20_aliyun.toml"
-     cp "${TARGET_CONF_DIR}/30_aws.toml.example" "${TARGET_CONF_DIR}/30_aws.toml"
+  3. Auto-enable/disable cloud templates for the current host (preview with --dry-run):
+     bash "${SRC_DIR}/scripts/auto_configure.sh" --conf-dir "${TARGET_CONF_DIR}" --dry-run
   4. Dry-run verify against cloud APIs:
      cd "${CATEGRAF_DIR}" && ./categraf --inputs tencentcloud --test --debug
 EOF
